@@ -40,17 +40,15 @@ def claim_next_job():
         # Step 1: Select and lock an available job
         cursor.execute("""
             SELECT ID, NAME, PRIORITY, STATUS,
-                   RETRY_COUNT, MAX_RETRIES
+            RETRY_COUNT, MAX_RETRIES,
+            TASK_TYPE, PAYLOAD
             FROM job
-            WHERE UPPER(STATUS) = 'PENDING'
-              AND (
-                  NEXT_RETRY_AT IS NULL
-                  OR NEXT_RETRY_AT <= NOW()
-              )
-            ORDER BY PRIORITY ASC, CREATED_AT ASC, ID ASC
+            WHERE STATUS = 'PENDING'
+                AND (NEXT_RETRY_AT IS NULL OR NEXT_RETRY_AT <= NOW())
+            ORDER BY PRIORITY ASC, CREATED_AT ASC
             LIMIT 1
             FOR UPDATE SKIP LOCKED
-        """)
+            """)
 
         job = cursor.fetchone()
 
