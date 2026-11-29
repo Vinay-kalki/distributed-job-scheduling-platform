@@ -112,6 +112,16 @@ def recover_timed_out_jobs(timeout_minutes=5):
             job_id = job["ID"]
             retry_count = job["RETRY_COUNT"]
             max_retries = job["MAX_RETRIES"]
+            cursor.execute("""
+                UPDATE job_execution_history
+                SET STATUS = 'FAILED',
+                    COMPLETED_AT = NOW(),
+                    EXECUTION_TIME_MS =
+                        TIMESTAMPDIFF(MICROSECOND, STARTED_AT, NOW()) DIV 1000,
+                    ERROR_MESSAGE = 'Worker timed out or stopped responding'
+                WHERE JOB_ID = %s
+                    AND STATUS = 'RUNNING'
+            """, (job_id,))
 
             if retry_count < max_retries:
                 new_retry_count = retry_count + 1
