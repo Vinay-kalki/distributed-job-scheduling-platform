@@ -1,0 +1,2020 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Distributed Job Scheduler Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #101827;
+            color: white;
+            padding: 30px;
+        }
+
+        h1 { margin-bottom: 8px; }
+
+        h2 { margin-bottom: 18px; }
+
+        .subtitle {
+            color: #9ca3af;
+            margin-bottom: 25px;
+        }
+
+        .refresh, .details-button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 9px 13px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .refresh {
+            padding: 11px 18px;
+            margin-bottom: 20px;
+        }
+
+        .refresh:hover, .details-button:hover,
+        .workflow-button:hover {
+            background: #1d4ed8;
+        }
+
+        .retry-button {
+            background: #b45309;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .retry-button:hover { background: #92400e; }
+
+        #message {
+            color: #fca5a5;
+            margin-bottom: 15px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 18px;
+            margin-bottom: 30px;
+        }
+
+        .card, .section {
+            background: #1e293b;
+            padding: 22px;
+            border-radius: 12px;
+        }
+
+        .card h3 {
+            color: #9ca3af;
+            font-size: 14px;
+            margin-bottom: 12px;
+        }
+
+        .card p {
+            font-size: 28px;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+
+        .section {
+            margin-bottom: 25px;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 900px;
+        }
+
+        th, td {
+            padding: 13px;
+            text-align: left;
+            border-bottom: 1px solid #374151;
+        }
+
+        th { color: #9ca3af; }
+
+        select {
+            background: #334155;
+            color: white;
+            border: 1px solid #475569;
+            padding: 9px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            cursor: pointer;
+        }
+
+        .workflow-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+
+        .workflow-controls input {
+            background: #334155;
+            color: white;
+            border: 1px solid #475569;
+            padding: 10px;
+            border-radius: 6px;
+            width: 180px;
+        }
+
+        .workflow-button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .workflow-meta {
+            color: #cbd5e1;
+            margin: 8px 0 18px;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+        }
+
+        .workflow-progress-track {
+            width: 100%;
+            height: 13px;
+            background: #334155;
+            border-radius: 20px;
+            overflow: hidden;
+            margin: 10px 0 20px;
+        }
+
+        .workflow-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: #16a34a;
+            transition: width 0.3s ease;
+        }
+
+        .workflow-status {
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            background: #475569;
+            color: white;
+        }
+
+        .status-completed { background: #166534; }
+        .status-running { background: #1d4ed8; }
+        .status-failed, .status-blocked { background: #991b1b; }
+        .status-pending { background: #92400e; }
+        .status-cancelled { background: #475569; }
+
+        .workflow-empty {
+            color: #9ca3af;
+            padding: 12px 0;
+        }
+
+        .subheading {
+            margin: 25px 0 12px;
+        }
+
+        .chart-container {
+            width: 100%;
+            height: 300px;
+            position: relative;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        .section-description {
+            color: #9ca3af;
+            font-size: 13px;
+            margin: -8px 0 18px;
+        }
+
+        @media (max-width: 600px) {
+            body { padding: 15px; }
+            .card { padding: 16px; }
+            .card p { font-size: 23px; }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Distributed Job Scheduler</h1>
+    <p class="subtitle">Real-time Monitoring and Analytics Dashboard</p>
+
+    <button class="refresh" onclick="loadDashboard()">
+        Refresh Dashboard
+    </button>
+
+    <p id="message"></p>
+
+    <!-- JOB STATISTICS -->
+
+    <div class="cards">
+        <div class="card"><h3>Total Jobs</h3><p id="total">0</p></div>
+        <div class="card"><h3>Pending Jobs</h3><p id="pending">0</p></div>
+        <div class="card"><h3>Running Jobs</h3><p id="running">0</p></div>
+        <div class="card"><h3>Completed Jobs</h3><p id="completed">0</p></div>
+        <div class="card"><h3>Failed Jobs</h3><p id="failed">0</p></div>
+    </div>
+
+    <!-- SUCCESS AND WORKER STATISTICS -->
+
+    <div class="cards">
+        <div class="card"><h3>Success Rate</h3><p id="success">0%</p></div>
+        <div class="card"><h3>Failure Rate</h3><p id="failure">0%</p></div>
+        <div class="card"><h3>Active Workers</h3><p id="activeWorkers">0</p></div>
+        <div class="card"><h3>Offline Workers</h3><p id="offlineWorkers">0</p></div>
+    </div>
+
+    <!-- RECENT JOBS -->
+
+    <div class="section">
+        <h2>Recent Jobs</h2>
+
+        <select id="statusFilter" onchange="filterJobs()">
+            <option value="ALL">All Jobs</option>
+            <option value="PENDING">Pending</option>
+            <option value="RUNNING">Running</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="FAILED">Failed</option>
+            <option value="CANCELLED">Cancelled</option>
+        </select>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Priority</th>
+                    <th>Scheduled At</th>
+                    <th>Status</th>
+                    <th>Dependencies</th>
+                    <th>Retries</th>
+                    <th>Details</th>
+                    <th>History</th>
+                    <th>Retry</th>
+                    <th>Cancel</th>
+                </tr>
+            </thead>
+            <tbody id="jobs">
+                <tr><td colspan="11">Loading jobs...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- WORKFLOW MANAGEMENT -->
+
+    <div class="section" id="workflowSection">
+        <h2>Workflow Management</h2>
+
+        <div class="workflow-controls">
+            <label for="workflowIdInput">Workflow ID</label>
+            <input id="workflowIdInput" type="number" min="1" value="2"
+                   placeholder="Enter workflow ID">
+
+            <button class="workflow-button" onclick="loadWorkflow(true)">
+                Load Workflow
+            </button>
+        </div>
+
+        <div id="workflowMessage" class="workflow-empty">
+            Enter a workflow ID and select Load Workflow.
+        </div>
+
+        <div id="workflowDetails" style="display: none;">
+
+            <div class="cards">
+                <div class="card"><h3>Workflow Status</h3><p id="workflowStatus">-</p></div>
+                <div class="card"><h3>Total Jobs</h3><p id="workflowTotal">0</p></div>
+                <div class="card"><h3>Completed Jobs</h3><p id="workflowCompleted">0</p></div>
+                <div class="card"><h3>Running Jobs</h3><p id="workflowRunning">0</p></div>
+                <div class="card"><h3>Pending Jobs</h3><p id="workflowPending">0</p></div>
+                <div class="card"><h3>Failed Jobs</h3><p id="workflowFailed">0</p></div>
+                <div class="card"><h3>Blocked Jobs</h3><p id="workflowBlocked">0</p></div>
+                <div class="card"><h3>Cancelled Jobs</h3><p id="workflowCancelled">0</p></div>
+                <div class="card"><h3>Workflow Duration</h3><p id="workflowDuration">-</p></div>
+            </div>
+
+            <div class="workflow-meta" id="workflowMeta"></div>
+
+            <div>
+                <strong>
+                    Workflow Progress:
+                    <span id="workflowPercent">0%</span>
+                </strong>
+            </div>
+
+            <div class="workflow-progress-track">
+                <div id="workflowProgressFill" class="workflow-progress-fill"></div>
+            </div>
+
+            <h3 class="subheading">Workflow Jobs</h3>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Job ID</th>
+                        <th>Job Name</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Retries</th>
+                        <th>Depends On</th>
+                    </tr>
+                </thead>
+                <tbody id="workflowJobs">
+                    <tr><td colspan="6">Loading workflow jobs...</td></tr>
+                </tbody>
+            </table>
+
+            <h3 class="subheading">Workflow Recovery History</h3>
+
+            <p class="workflow-empty" id="recoveryHistoryMessage">
+                Loading recovery history...
+            </p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Recovery ID</th>
+                        <th>Attempt</th>
+                        <th>Previous Status</th>
+                        <th>New Status</th>
+                        <th>Recovered Jobs</th>
+                        <th>Recovery Time</th>
+                    </tr>
+                </thead>
+                <tbody id="recoveryHistoryTable">
+                    <tr><td colspan="6">Loading recovery history...</td></tr>
+                </tbody>
+            </table>
+
+        </div>
+    </div>
+
+    <!-- WORKFLOW RECOVERY ANALYTICS -->
+
+    <div class="section">
+        <h2>Workflow Recovery Analytics</h2>
+
+        <div class="cards">
+            <div class="card"><h3>Total Recovery Attempts</h3><p id="totalRecoveryAttempts">0</p></div>
+            <div class="card"><h3>Recovered Workflows</h3><p id="recoveredWorkflows">0</p></div>
+            <div class="card"><h3>Successful Recoveries</h3><p id="successfulRecoveries">0</p></div>
+            <div class="card"><h3>Failed Recoveries</h3><p id="failedRecoveries">0</p></div>
+            <div class="card"><h3>Recovery Success Rate</h3><p id="recoverySuccessRate">0%</p></div>
+            <div class="card"><h3>Average Recovery Duration</h3><p id="averageRecoveryDuration">0s</p></div>
+        </div>
+
+        <h3 class="subheading">Most Recovered Workflows</h3>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Workflow ID</th>
+                    <th>Workflow Name</th>
+                    <th>Recovery Attempts</th>
+                    <th>Current Status</th>
+                </tr>
+            </thead>
+            <tbody id="mostRecoveredWorkflows">
+                <tr><td colspan="4">Loading recovery analytics...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- WORKER MONITORING -->
+
+    <div class="section">
+        <h2>Worker Monitoring</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Worker ID</th>
+                    <th>Status</th>
+                    <th>Last Heartbeat</th>
+                    <th>Seconds Since Heartbeat</th>
+                </tr>
+            </thead>
+            <tbody id="workers">
+                <tr><td colspan="4">Loading workers...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- WORKER WORKLOAD -->
+
+    <div class="section">
+        <h2>Worker Workload Distribution</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Worker ID</th>
+                    <th>Worker Status</th>
+                    <th>Active Jobs</th>
+                    <th>Completed Jobs</th>
+                    <th>Failed Jobs</th>
+                </tr>
+            </thead>
+            <tbody id="workerWorkload">
+                <tr><td colspan="5">Loading worker workload...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- EXECUTION PERFORMANCE -->
+
+    <div class="section">
+        <h2>Execution Performance</h2>
+
+        <div class="cards">
+            <div class="card"><h3>Total Executions</h3><p id="totalExecutions">0</p></div>
+            <div class="card"><h3>Successful Executions</h3><p id="successfulExecutions">0</p></div>
+            <div class="card"><h3>Failed Executions</h3><p id="failedExecutions">0</p></div>
+            <div class="card"><h3>Average Execution Time</h3><p id="avgExecutionTime">0 ms</p></div>
+            <div class="card"><h3>Fastest Execution</h3><p id="minExecutionTime">0 ms</p></div>
+            <div class="card"><h3>Slowest Execution</h3><p id="maxExecutionTime">0 ms</p></div>
+        </div>
+    </div>
+
+    <!-- DAY 30: JOB PERFORMANCE ANALYTICS -->
+
+    <div class="section">
+        <h2>Job Performance Analytics</h2>
+
+        <div class="cards">
+            <div class="card"><h3>Total Executions</h3><p id="aTotal">0</p></div>
+            <div class="card"><h3>Successful</h3><p id="aSuccess">0</p></div>
+            <div class="card"><h3>Failed</h3><p id="aFailed">0</p></div>
+            <div class="card"><h3>Success Rate</h3><p id="aSuccessRate">0%</p></div>
+            <div class="card"><h3>Failure Rate</h3><p id="aFailureRate">0%</p></div>
+            <div class="card"><h3>Total Workers</h3><p id="aWorkers">0</p></div>
+            <div class="card"><h3>Average Execution</h3><p id="aAverage">0 ms</p></div>
+            <div class="card"><h3>Fastest Execution</h3><p id="aFastest">0 ms</p></div>
+            <div class="card"><h3>Slowest Execution</h3><p id="aSlowest">0 ms</p></div>
+        </div>
+    </div>
+
+    <!-- DAY 30: WORKER PERFORMANCE -->
+
+    <div class="section">
+        <h2>Worker Performance Comparison</h2>
+        <p class="section-description">
+            Worker execution counts, success rates and average execution times.
+        </p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Worker ID</th>
+                    <th>Total Executions</th>
+                    <th>Successful</th>
+                    <th>Failed</th>
+                    <th>Average Time (ms)</th>
+                    <th>Success Rate</th>
+                </tr>
+            </thead>
+            <tbody id="analyticsWorkers">
+                <tr><td colspan="6">Loading worker analytics...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- DAY 30: RETRY AND FAILURE ANALYTICS -->
+
+    <div class="section">
+        <h2>Retry and Failure Analytics</h2>
+
+        <div class="cards">
+            <div class="card"><h3>Total Jobs</h3><p id="rTotal">0</p></div>
+            <div class="card"><h3>Jobs With Retries</h3><p id="rJobs">0</p></div>
+            <div class="card"><h3>Total Retries</h3><p id="rRetries">0</p></div>
+            <div class="card"><h3>Maximum Retries Used</h3><p id="rMaxRetries">0</p></div>
+            <div class="card"><h3>Retry Percentage</h3><p id="rPercentage">0%</p></div>
+            <div class="card"><h3>Recovered Jobs</h3><p id="rRecovered">0</p></div>
+            <div class="card"><h3>Failed Jobs</h3><p id="rFailedJobs">0</p></div>
+            <div class="card"><h3>Failed After Retries</h3><p id="rFailed">0</p></div>
+        </div>
+
+        <h3 class="subheading">Execution Attempts Distribution</h3>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Attempt Number</th>
+                    <th>Total Executions</th>
+                    <th>Successful</th>
+                    <th>Failed</th>
+                </tr>
+            </thead>
+            <tbody id="attemptTable">
+                <tr><td colspan="4">Loading attempt statistics...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- DAY 30: DAILY JOB TRENDS -->
+
+    <div class="section">
+        <h2>Daily Job Execution Trends</h2>
+
+        <div class="cards">
+            <div class="card"><h3>Days Recorded</h3><p id="trendDays">0</p></div>
+            <div class="card"><h3>Total Executions</h3><p id="trendTotal">0</p></div>
+            <div class="card"><h3>Total Successful</h3><p id="trendSuccess">0</p></div>
+            <div class="card"><h3>Total Failed</h3><p id="trendFailed">0</p></div>
+        </div>
+
+        <h3 class="subheading">Daily Execution Volume</h3>
+
+        <div class="chart-container">
+            <canvas id="dailyTrendChart"></canvas>
+        </div>
+
+        <h3 class="subheading">Daily Execution Details</h3>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Total Executions</th>
+                    <th>Successful</th>
+                    <th>Failed</th>
+                    <th>Average Time (ms)</th>
+                </tr>
+            </thead>
+            <tbody id="dailyTrendTable">
+                <tr><td colspan="5">Loading daily trends...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- EXISTING ANALYTICS CHARTS -->
+
+    <div class="section">
+        <h2>Job Status Analytics</h2>
+        <div class="chart-container">
+            <canvas id="jobChart"></canvas>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Execution Result Analytics</h2>
+        <div class="chart-container">
+            <canvas id="executionChart"></canvas>
+        </div>
+    </div>
+
+
+    <script>
+
+        // --------------------------------------------------
+        // COMMON HELPER FUNCTIONS
+        // --------------------------------------------------
+
+        function getJobId(job) {
+            return job.ID ?? job.JOB_ID ?? job.id;
+        }
+
+        function extractJobs(data) {
+            return Array.isArray(data)
+                ? data
+                : (data.jobs ?? data.recent_jobs ?? []);
+        }
+
+        function formatDate(value) {
+            if (!value) return "-";
+            return String(value).replace("T", " ").slice(0, 19);
+        }
+
+        function formatDuration(totalSeconds) {
+            const seconds = Math.max(
+                0,
+                Math.floor(Number(totalSeconds) || 0)
+            );
+
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const remainingSeconds = seconds % 60;
+
+            if (hours > 0) {
+                return `${hours}h ${minutes}m ${remainingSeconds}s`;
+            }
+
+            if (minutes > 0) {
+                return `${minutes}m ${remainingSeconds}s`;
+            }
+
+            return `${remainingSeconds}s`;
+        }
+
+        function getStatusClass(status) {
+            return "status-" + String(status || "pending").toLowerCase();
+        }
+
+        async function fetchJSON(url) {
+            const response = await fetch(url);
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.detail || `Request failed: ${response.status}`
+                );
+            }
+
+            return data;
+        }
+
+
+        // --------------------------------------------------
+        // RENDER RECENT JOBS
+        // --------------------------------------------------
+
+        async function renderJobs(jobList) {
+
+            const jobsTable = document.getElementById("jobs");
+            jobsTable.innerHTML = "";
+
+            if (!jobList || jobList.length === 0) {
+                jobsTable.innerHTML =
+                    '<tr><td colspan="11">No jobs found</td></tr>';
+                return;
+            }
+
+            for (const job of jobList) {
+
+                const row = document.createElement("tr");
+                const jobId = getJobId(job);
+
+                const status = String(
+                    job.STATUS ?? job.status ?? ""
+                ).toUpperCase();
+
+                const scheduledAt = job.SCHEDULED_AT ?? job.scheduled_at;
+
+                let dependencyText = "-";
+
+                try {
+
+                    const dependencyData = await fetchJSON(
+                        `/jobs/${jobId}/dependencies`
+                    );
+
+                    if (
+                        dependencyData.depends_on &&
+                        dependencyData.depends_on.length > 0
+                    ) {
+
+                        dependencyText = dependencyData.depends_on
+                            .map(dep => `#${dep.ID} (${dep.STATUS})`)
+                            .join(", ");
+                    }
+
+                } catch (error) {
+                    dependencyText = "Unavailable";
+                }
+
+                const values = [
+                    jobId,
+                    job.NAME ?? job.name,
+                    job.PRIORITY ?? job.priority,
+                    scheduledAt ? formatDate(scheduledAt) : "-",
+                    status,
+                    dependencyText,
+                    (job.RETRY_COUNT ?? job.retry_count ?? 0) +
+                    "/" +
+                    (job.MAX_RETRIES ?? job.max_retries ?? 0)
+                ];
+
+                values.forEach(value => {
+                    const cell = document.createElement("td");
+                    cell.textContent = value ?? "-";
+                    row.appendChild(cell);
+                });
+
+                // DETAILS BUTTON
+
+                const detailsCell = document.createElement("td");
+                const detailsButton = document.createElement("button");
+
+                detailsButton.textContent = "View Details";
+                detailsButton.className = "details-button";
+                detailsButton.onclick = () => viewJobDetails(jobId);
+
+                detailsCell.appendChild(detailsButton);
+                row.appendChild(detailsCell);
+
+                // HISTORY BUTTON
+
+                const historyCell = document.createElement("td");
+                const historyButton = document.createElement("button");
+
+                historyButton.textContent = "View History";
+                historyButton.className = "details-button";
+                historyButton.onclick = () => viewExecutionHistory(jobId);
+
+                historyCell.appendChild(historyButton);
+                row.appendChild(historyCell);
+
+                // RETRY BUTTON
+
+                const retryCell = document.createElement("td");
+
+                if (status === "FAILED") {
+
+                    const retryButton = document.createElement("button");
+
+                    retryButton.textContent = "Retry Job";
+                    retryButton.className = "retry-button";
+                    retryButton.onclick = () => retryJob(jobId);
+
+                    retryCell.appendChild(retryButton);
+
+                } else {
+                    retryCell.textContent = "-";
+                }
+
+                row.appendChild(retryCell);
+
+                // CANCEL BUTTON
+
+                const cancelCell = document.createElement("td");
+
+                if (status === "PENDING") {
+
+                    const cancelButton = document.createElement("button");
+
+                    cancelButton.textContent = "Cancel";
+                    cancelButton.className = "retry-button";
+                    cancelButton.onclick = () => cancelJob(jobId);
+
+                    cancelCell.appendChild(cancelButton);
+
+                } else {
+                    cancelCell.textContent = "-";
+                }
+
+                row.appendChild(cancelCell);
+                jobsTable.appendChild(row);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // CANCEL JOB
+        // --------------------------------------------------
+
+        async function cancelJob(jobId) {
+
+            if (!confirm("Are you sure you want to cancel this job?")) {
+                return;
+            }
+
+            try {
+
+                const response = await fetch(`/jobs/${jobId}/cancel`, {
+                    method: "PUT"
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.detail || "Cancellation failed"
+                    );
+                }
+
+                alert("Job cancelled successfully!");
+                await loadDashboard();
+
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // WORKFLOW MANAGEMENT
+        // --------------------------------------------------
+
+        let currentWorkflowId = null;
+
+        async function loadWorkflow(showMessage = false) {
+
+            const input =
+                document.getElementById("workflowIdInput");
+
+            const message =
+                document.getElementById("workflowMessage");
+
+            const details =
+                document.getElementById("workflowDetails");
+
+            const workflowId = Number(input.value);
+
+            if (!Number.isInteger(workflowId) || workflowId <= 0) {
+
+                message.textContent =
+                    "Please enter a valid workflow ID.";
+
+                details.style.display = "none";
+                currentWorkflowId = null;
+                return;
+            }
+
+            currentWorkflowId = workflowId;
+
+            try {
+
+                const [data, statsData] = await Promise.all([
+                    fetchJSON(`/workflows/${workflowId}`),
+                    fetchJSON(`/workflows/${workflowId}/stats`)
+                ]);
+
+                const workflow = data.workflow;
+                const jobs = data.jobs || [];
+                const stats = statsData.statistics || {};
+
+                const status = String(
+                    workflow.STATUS || "PENDING"
+                ).toUpperCase();
+
+                const total = Number(stats.total_jobs ?? jobs.length);
+                const completed = Number(stats.completed_jobs ?? 0);
+
+                const percent = Math.min(
+                    100,
+                    Math.max(0, Number(stats.progress_percentage ?? 0))
+                );
+
+                // STATUS
+
+                const statusElement =
+                    document.getElementById("workflowStatus");
+
+                statusElement.innerHTML = "";
+
+                const statusBadge = document.createElement("span");
+
+                statusBadge.className =
+                    `workflow-status ${getStatusClass(status)}`;
+
+                statusBadge.textContent = status;
+
+                statusElement.appendChild(statusBadge);
+
+                // STATISTICS
+
+                document.getElementById("workflowTotal").textContent = total;
+
+                document.getElementById("workflowCompleted").textContent =
+                    completed;
+
+                document.getElementById("workflowRunning").textContent =
+                    stats.running_jobs ?? 0;
+
+                document.getElementById("workflowPending").textContent =
+                    stats.pending_jobs ?? 0;
+
+                document.getElementById("workflowFailed").textContent =
+                    stats.failed_jobs ?? 0;
+
+                document.getElementById("workflowBlocked").textContent =
+                    stats.blocked_jobs ?? 0;
+
+                document.getElementById("workflowCancelled").textContent =
+                    stats.cancelled_jobs ?? 0;
+
+                document.getElementById("workflowDuration").textContent =
+                    formatDuration(stats.duration_seconds);
+
+                // PROGRESS
+
+                document.getElementById("workflowPercent").textContent =
+                    percent + "%";
+
+                document.getElementById("workflowProgressFill").style.width =
+                    percent + "%";
+
+                // INFORMATION
+
+                document.getElementById("workflowMeta").textContent =
+                    `Workflow: ${workflow.NAME || "-"} | ID: ${workflow.ID} | ` +
+                    `Created: ${workflow.CREATED_AT || "-"} | ` +
+                    `Completed: ${workflow.COMPLETED_AT || "Not completed"}`;
+
+                // JOB TABLE
+
+                const jobsTable =
+                    document.getElementById("workflowJobs");
+
+                jobsTable.innerHTML = "";
+
+                if (jobs.length === 0) {
+
+                    jobsTable.innerHTML =
+                        '<tr><td colspan="6">This workflow has no jobs.</td></tr>';
+
+                } else {
+
+                    jobs.forEach(job => {
+
+                        const row = document.createElement("tr");
+
+                        const jobStatus = String(
+                            job.STATUS || "PENDING"
+                        ).toUpperCase();
+
+                        const dependencies = (job.depends_on || [])
+                            .map(dep => `#${dep.ID} (${dep.STATUS})`)
+                            .join(", ") || "-";
+
+                        const values = [
+                            job.ID,
+                            job.NAME,
+                            job.PRIORITY,
+                            null,
+                            `${job.RETRY_COUNT ?? 0}/${job.MAX_RETRIES ?? 0}`,
+                            dependencies
+                        ];
+
+                        values.forEach((value, index) => {
+
+                            const cell = document.createElement("td");
+
+                            if (index === 3) {
+
+                                const badge = document.createElement("span");
+
+                                badge.className =
+                                    `workflow-status ${getStatusClass(jobStatus)}`;
+
+                                badge.textContent = jobStatus;
+
+                                cell.appendChild(badge);
+
+                            } else {
+                                cell.textContent = value ?? "-";
+                            }
+
+                            row.appendChild(cell);
+                        });
+
+                        jobsTable.appendChild(row);
+                    });
+                }
+
+                details.style.display = "block";
+
+                message.textContent = showMessage
+                    ? "Workflow loaded successfully."
+                    : "";
+
+                await loadWorkflowRecoveryHistory(workflowId);
+
+            } catch (error) {
+
+                details.style.display = "none";
+
+                message.textContent =
+                    "Workflow error: " + error.message;
+
+                console.error("Workflow error:", error);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // WORKFLOW RECOVERY HISTORY
+        // --------------------------------------------------
+
+        async function loadWorkflowRecoveryHistory(workflowId) {
+
+            const table =
+                document.getElementById("recoveryHistoryTable");
+
+            const message =
+                document.getElementById("recoveryHistoryMessage");
+
+            table.innerHTML =
+                '<tr><td colspan="6">Loading recovery history...</td></tr>';
+
+            try {
+
+                const data = await fetchJSON(
+                    `/workflows/${workflowId}/recovery-history`
+                );
+
+                const history = data.recovery_history ?? [];
+
+                table.innerHTML = "";
+
+                if (history.length === 0) {
+
+                    table.innerHTML =
+                        '<tr><td colspan="6">No recovery history found for this workflow.</td></tr>';
+
+                    message.textContent =
+                        "Total recovery attempts: 0";
+
+                    return;
+                }
+
+                history.forEach(record => {
+
+                    const row = document.createElement("tr");
+
+                    const recoveredJobs = Array.isArray(
+                        record.RECOVERED_JOB_IDS
+                    )
+                        ? record.RECOVERED_JOB_IDS
+                            .map(id => "#" + id).join(", ")
+                        : "-";
+
+                    const values = [
+                        record.ID,
+                        record.RECOVERY_ATTEMPT,
+                        record.PREVIOUS_STATUS,
+                        record.NEW_STATUS,
+                        recoveredJobs,
+                        formatDate(record.RECOVERY_TIME)
+                    ];
+
+                    values.forEach(value => {
+
+                        const cell = document.createElement("td");
+                        cell.textContent = value ?? "-";
+                        row.appendChild(cell);
+
+                    });
+
+                    table.appendChild(row);
+                });
+
+                message.textContent =
+                    `Total recovery attempts: ${
+                        data.total_recovery_attempts ?? history.length
+                    }`;
+
+            } catch (error) {
+
+                table.innerHTML =
+                    '<tr><td colspan="6">Unable to load recovery history.</td></tr>';
+
+                message.textContent =
+                    "Recovery history error: " + error.message;
+
+                console.error("Recovery history error:", error);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // WORKFLOW RECOVERY ANALYTICS
+        // --------------------------------------------------
+
+        async function loadRecoveryAnalytics() {
+
+            const table =
+                document.getElementById("mostRecoveredWorkflows");
+
+            try {
+
+                const data = await fetchJSON(
+                    "/workflows/recovery-analytics"
+                );
+
+                const analytics = data.analytics || {};
+                const overview = analytics.overview || {};
+
+                document.getElementById("totalRecoveryAttempts").textContent =
+                    overview.total_recovery_attempts ?? 0;
+
+                document.getElementById("recoveredWorkflows").textContent =
+                    overview.recovered_workflows ?? 0;
+
+                document.getElementById("successfulRecoveries").textContent =
+                    overview.successful_recoveries ?? 0;
+
+                document.getElementById("failedRecoveries").textContent =
+                    overview.failed_recoveries ?? 0;
+
+                document.getElementById("recoverySuccessRate").textContent =
+                    (overview.recovery_success_rate ?? 0) + "%";
+
+                document.getElementById("averageRecoveryDuration").textContent =
+                    formatDuration(
+                        analytics.average_recovery_duration_seconds ?? 0
+                    );
+
+                const workflows =
+                    analytics.most_recovered_workflows ?? [];
+
+                table.innerHTML = "";
+
+                if (workflows.length === 0) {
+
+                    table.innerHTML =
+                        '<tr><td colspan="4">No workflow recovery records available yet.</td></tr>';
+
+                    return;
+                }
+
+                workflows.forEach(workflow => {
+
+                    const row = document.createElement("tr");
+
+                    const values = [
+                        workflow.workflow_id,
+                        workflow.workflow_name,
+                        workflow.recovery_attempts,
+                        workflow.current_status
+                    ];
+
+                    values.forEach((value, index) => {
+
+                        const cell = document.createElement("td");
+
+                        if (index === 3) {
+
+                            const badge = document.createElement("span");
+
+                            const status = String(
+                                value || "PENDING"
+                            ).toUpperCase();
+
+                            badge.className =
+                                `workflow-status ${getStatusClass(status)}`;
+
+                            badge.textContent = status;
+
+                            cell.appendChild(badge);
+
+                        } else {
+                            cell.textContent = value ?? "-";
+                        }
+
+                        row.appendChild(cell);
+                    });
+
+                    table.appendChild(row);
+                });
+
+            } catch (error) {
+
+                table.innerHTML =
+                    '<tr><td colspan="4">Unable to load recovery analytics.</td></tr>';
+
+                document.getElementById("message").textContent =
+                    "Recovery analytics error: " + error.message;
+
+                console.error("Recovery analytics error:", error);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // DAY 30 - JOB SCHEDULING ANALYTICS
+        // --------------------------------------------------
+
+        async function loadDay30Analytics() {
+
+            const endpoints = [
+                "/analytics/job-performance",
+                "/analytics/worker-performance",
+                "/analytics/retry-statistics",
+                "/analytics/daily-trends"
+            ];
+
+            try {
+
+                const responses = await Promise.all(
+                    endpoints.map(url => fetch(url))
+                );
+
+                for (const response of responses) {
+
+                    if (!response.ok) {
+                        throw new Error(
+                            "Analytics API error: " + response.status
+                        );
+                    }
+                }
+
+                const [
+                    performance,
+                    workerData,
+                    retryData,
+                    trendData
+                ] = await Promise.all(
+                    responses.map(response => response.json())
+                );
+
+
+                // JOB PERFORMANCE
+
+                const overview = performance.overview || {};
+                const rates = performance.execution_rates || {};
+                const times = performance.execution_time || {};
+
+                document.getElementById("aTotal").textContent =
+                    overview.total_executions ?? 0;
+
+                document.getElementById("aSuccess").textContent =
+                    overview.successful_executions ?? 0;
+
+                document.getElementById("aFailed").textContent =
+                    overview.failed_executions ?? 0;
+
+                document.getElementById("aSuccessRate").textContent =
+                    (rates.success_rate_percentage ?? 0) + "%";
+
+                document.getElementById("aFailureRate").textContent =
+                    (rates.failure_rate_percentage ?? 0) + "%";
+
+                document.getElementById("aWorkers").textContent =
+                    overview.total_workers ?? 0;
+
+                document.getElementById("aAverage").textContent =
+                    (times.average_execution_time_ms ?? 0) + " ms";
+
+                document.getElementById("aFastest").textContent =
+                    (times.fastest_execution_ms ?? 0) + " ms";
+
+                document.getElementById("aSlowest").textContent =
+                    (times.slowest_execution_ms ?? 0) + " ms";
+
+
+                // WORKER PERFORMANCE TABLE
+
+                const workerTable =
+                    document.getElementById("analyticsWorkers");
+
+                workerTable.innerHTML = "";
+
+                const workers = workerData.workers || [];
+
+                if (workers.length === 0) {
+
+                    workerTable.innerHTML =
+                        '<tr><td colspan="6">No worker records found</td></tr>';
+
+                } else {
+
+                    workers.forEach(worker => {
+
+                        const row = document.createElement("tr");
+
+                        const values = [
+                            worker.WORKER_ID,
+                            worker.TOTAL_EXECUTIONS,
+                            worker.SUCCESSFUL_EXECUTIONS,
+                            worker.FAILED_EXECUTIONS,
+                            worker.AVERAGE_EXECUTION_TIME_MS,
+                            worker.SUCCESS_RATE_PERCENTAGE + "%"
+                        ];
+
+                        values.forEach(value => {
+
+                            const cell = document.createElement("td");
+                            cell.textContent = value ?? "-";
+                            row.appendChild(cell);
+
+                        });
+
+                        workerTable.appendChild(row);
+                    });
+                }
+
+
+                // RETRY STATISTICS
+
+                const retry = retryData.job_summary || {};
+
+                document.getElementById("rTotal").textContent =
+                    retry.total_jobs ?? 0;
+
+                document.getElementById("rJobs").textContent =
+                    retry.jobs_with_retries ?? 0;
+
+                document.getElementById("rRetries").textContent =
+                    retry.total_retries ?? 0;
+
+                document.getElementById("rMaxRetries").textContent =
+                    retry.maximum_retries_used ?? 0;
+
+                document.getElementById("rPercentage").textContent =
+                    (retry.retry_percentage ?? 0) + "%";
+
+                document.getElementById("rRecovered").textContent =
+                    retry.recovered_jobs ?? 0;
+
+                document.getElementById("rFailedJobs").textContent =
+                    retry.failed_jobs ?? 0;
+
+                document.getElementById("rFailed").textContent =
+                    retry.failed_after_retries ?? 0;
+
+
+                // ATTEMPT DISTRIBUTION
+
+                const attemptTable =
+                    document.getElementById("attemptTable");
+
+                attemptTable.innerHTML = "";
+
+                const attempts =
+                    retryData.attempt_distribution || [];
+
+                if (attempts.length === 0) {
+
+                    attemptTable.innerHTML =
+                        '<tr><td colspan="4">No attempt data found</td></tr>';
+
+                } else {
+
+                    attempts.forEach(attempt => {
+
+                        const row = document.createElement("tr");
+
+                        const values = [
+                            attempt.ATTEMPT_NUMBER,
+                            attempt.TOTAL_EXECUTIONS,
+                            attempt.SUCCESSFUL_EXECUTIONS,
+                            attempt.FAILED_EXECUTIONS
+                        ];
+
+                        values.forEach(value => {
+
+                            const cell = document.createElement("td");
+                            cell.textContent = value ?? 0;
+                            row.appendChild(cell);
+
+                        });
+
+                        attemptTable.appendChild(row);
+                    });
+                }
+
+
+                // DAILY JOB TRENDS
+
+                const trends = trendData.daily_trends || [];
+
+                document.getElementById("trendDays").textContent =
+                    trendData.total_days ?? trends.length;
+
+                const totalExecutions = trends.reduce(
+                    (sum, item) =>
+                        sum + Number(item.TOTAL_EXECUTIONS || 0), 0
+                );
+
+                const totalSuccess = trends.reduce(
+                    (sum, item) =>
+                        sum + Number(item.SUCCESSFUL_EXECUTIONS || 0), 0
+                );
+
+                const totalFailed = trends.reduce(
+                    (sum, item) =>
+                        sum + Number(item.FAILED_EXECUTIONS || 0), 0
+                );
+
+                document.getElementById("trendTotal").textContent =
+                    totalExecutions;
+
+                document.getElementById("trendSuccess").textContent =
+                    totalSuccess;
+
+                document.getElementById("trendFailed").textContent =
+                    totalFailed;
+
+
+                // DAILY TRENDS TABLE
+
+                const trendTable =
+                    document.getElementById("dailyTrendTable");
+
+                trendTable.innerHTML = "";
+
+                if (trends.length === 0) {
+
+                    trendTable.innerHTML =
+                        '<tr><td colspan="5">No daily trends available</td></tr>';
+
+                } else {
+
+                    trends.forEach(item => {
+
+                        const row = document.createElement("tr");
+
+                        const values = [
+                            item.EXECUTION_DATE,
+                            item.TOTAL_EXECUTIONS,
+                            item.SUCCESSFUL_EXECUTIONS,
+                            item.FAILED_EXECUTIONS,
+                            item.AVERAGE_EXECUTION_TIME_MS
+                        ];
+
+                        values.forEach(value => {
+
+                            const cell = document.createElement("td");
+                            cell.textContent = value ?? "-";
+                            row.appendChild(cell);
+
+                        });
+
+                        trendTable.appendChild(row);
+                    });
+                }
+
+
+                // DAILY EXECUTION CHART
+
+                drawBarChart(
+                    "dailyTrendChart",
+                    trends.map(item =>
+                        String(item.EXECUTION_DATE).slice(5)
+                    ),
+                    trends.map(item =>
+                        Number(item.TOTAL_EXECUTIONS || 0)
+                    )
+                );
+
+            } catch (error) {
+
+                console.error("Day 30 analytics error:", error);
+
+                document.getElementById("message").textContent =
+                    "Day 30 analytics error: " + error.message;
+            }
+        }
+
+
+        // --------------------------------------------------
+        // LOAD MAIN DASHBOARD
+        // --------------------------------------------------
+
+        async function loadDashboard() {
+
+            const message =
+                document.getElementById("message");
+
+            message.textContent = "";
+
+            try {
+
+                const responses = await Promise.all([
+                    fetch("/jobs/stats"),
+                    fetch("/jobs/recent"),
+                    fetch("/workers/health"),
+                    fetch("/jobs/performance"),
+                    fetch("/workers/workload")
+                ]);
+
+                const apiNames = [
+                    "Statistics",
+                    "Recent Jobs",
+                    "Worker Health",
+                    "Performance",
+                    "Worker Workload"
+                ];
+
+                responses.forEach((response, index) => {
+
+                    if (!response.ok) {
+
+                        throw new Error(
+                            apiNames[index] + " API error: " +
+                            response.status
+                        );
+                    }
+                });
+
+                const [
+                    stats,
+                    recent,
+                    workerData,
+                    performance,
+                    workloadData
+                ] = await Promise.all(
+                    responses.map(response => response.json())
+                );
+
+
+                // JOB STATISTICS
+
+                document.getElementById("total").textContent =
+                    stats.total_jobs ?? 0;
+
+                document.getElementById("pending").textContent =
+                    stats.pending ?? 0;
+
+                document.getElementById("running").textContent =
+                    stats.running ?? 0;
+
+                document.getElementById("completed").textContent =
+                    stats.completed ?? 0;
+
+                document.getElementById("failed").textContent =
+                    stats.failed ?? 0;
+
+                document.getElementById("success").textContent =
+                    (stats.success_rate ?? 0) + "%";
+
+                document.getElementById("failure").textContent =
+                    (stats.failure_rate ?? 0) + "%";
+
+
+                // WORKER STATISTICS
+
+                document.getElementById("activeWorkers").textContent =
+                    workerData.active_workers ?? 0;
+
+                document.getElementById("offlineWorkers").textContent =
+                    workerData.offline_workers ?? 0;
+
+
+                // JOB FILTER
+
+                const selectedStatus =
+                    document.getElementById("statusFilter").value;
+
+                let jobResponse = recent;
+
+                if (selectedStatus !== "ALL") {
+
+                    const filterResponse = await fetch(
+                        "/jobs/filter/" + selectedStatus
+                    );
+
+                    if (!filterResponse.ok) {
+                        throw new Error("Unable to load filtered jobs");
+                    }
+
+                    jobResponse = await filterResponse.json();
+                }
+
+                await renderJobs(extractJobs(jobResponse));
+
+
+                // WORKER MONITORING
+
+                const workerTable =
+                    document.getElementById("workers");
+
+                workerTable.innerHTML = "";
+
+                const workerList = workerData.workers ?? [];
+
+                workerList.forEach(worker => {
+
+                    const row = document.createElement("tr");
+
+                    const values = [
+                        worker.WORKER_ID,
+                        worker.STATUS,
+                        worker.LAST_HEARTBEAT,
+                        worker.SECONDS_SINCE_HEARTBEAT
+                    ];
+
+                    values.forEach(value => {
+
+                        const cell = document.createElement("td");
+                        cell.textContent = value ?? "-";
+                        row.appendChild(cell);
+
+                    });
+
+                    workerTable.appendChild(row);
+                });
+
+                if (workerList.length === 0) {
+
+                    workerTable.innerHTML =
+                        '<tr><td colspan="4">No workers found</td></tr>';
+                }
+
+
+                // WORKER WORKLOAD
+
+                const workloadTable =
+                    document.getElementById("workerWorkload");
+
+                workloadTable.innerHTML = "";
+
+                const workloadWorkers =
+                    workloadData.workers ?? [];
+
+                workloadWorkers.forEach(worker => {
+
+                    const row = document.createElement("tr");
+
+                    const values = [
+                        worker.WORKER_ID,
+                        worker.WORKER_STATUS,
+                        worker.ACTIVE_JOBS,
+                        worker.COMPLETED_JOBS,
+                        worker.FAILED_JOBS
+                    ];
+
+                    values.forEach(value => {
+
+                        const cell = document.createElement("td");
+                        cell.textContent = value ?? 0;
+                        row.appendChild(cell);
+
+                    });
+
+                    workloadTable.appendChild(row);
+                });
+
+                if (workloadWorkers.length === 0) {
+
+                    workloadTable.innerHTML =
+                        '<tr><td colspan="5">No worker workload data found</td></tr>';
+                }
+
+
+                // EXISTING EXECUTION PERFORMANCE
+
+                document.getElementById("totalExecutions").textContent =
+                    performance.total_executions ?? 0;
+
+                document.getElementById("successfulExecutions").textContent =
+                    performance.successful_executions ?? 0;
+
+                document.getElementById("failedExecutions").textContent =
+                    performance.failed_executions ?? 0;
+
+                document.getElementById("avgExecutionTime").textContent =
+                    (performance.avg_execution_time_ms ?? 0) + " ms";
+
+                document.getElementById("minExecutionTime").textContent =
+                    (performance.min_execution_time_ms ?? 0) + " ms";
+
+                document.getElementById("maxExecutionTime").textContent =
+                    (performance.max_execution_time_ms ?? 0) + " ms";
+
+
+                // JOB STATUS CHART
+
+                drawBarChart(
+                    "jobChart",
+                    ["Pending", "Running", "Completed", "Failed"],
+                    [
+                        stats.pending ?? 0,
+                        stats.running ?? 0,
+                        stats.completed ?? 0,
+                        stats.failed ?? 0
+                    ]
+                );
+
+
+                // EXECUTION RESULT CHART
+
+                drawBarChart(
+                    "executionChart",
+                    ["Successful", "Failed"],
+                    [
+                        performance.successful_executions ?? 0,
+                        performance.failed_executions ?? 0
+                    ]
+                );
+
+
+                // DAY 30 ANALYTICS
+
+                await loadDay30Analytics();
+
+
+                // WORKFLOW RECOVERY ANALYTICS
+
+                await loadRecoveryAnalytics();
+
+
+                // CURRENT WORKFLOW
+
+                const workflowInput =
+                    document.getElementById("workflowIdInput");
+
+                if (workflowInput.value.trim() !== "") {
+                    await loadWorkflow(false);
+                }
+
+            } catch (error) {
+
+                message.textContent =
+                    "Dashboard error: " + error.message;
+
+                console.error("Dashboard error:", error);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // FILTER JOBS
+        // --------------------------------------------------
+
+        async function filterJobs() {
+
+            const status =
+                document.getElementById("statusFilter").value;
+
+            try {
+
+                const url = status === "ALL"
+                    ? "/jobs/recent"
+                    : "/jobs/filter/" + status;
+
+                const data = await fetchJSON(url);
+
+                await renderJobs(extractJobs(data));
+
+                document.getElementById("message").textContent = "";
+
+            } catch (error) {
+
+                console.error(error);
+
+                document.getElementById("message").textContent =
+                    "Filter error: " + error.message;
+            }
+        }
+
+
+        // --------------------------------------------------
+        // VIEW JOB DETAILS
+        // --------------------------------------------------
+
+        async function viewJobDetails(jobId) {
+
+            try {
+
+                const job = await fetchJSON(`/jobs/${jobId}`);
+
+                alert(
+                    "JOB DETAILS\n\n" +
+                    "ID: " + (job.ID ?? jobId) + "\n" +
+                    "Name: " + (job.NAME ?? "-") + "\n" +
+                    "Priority: " + (job.PRIORITY ?? "-") + "\n" +
+                    "Status: " + (job.STATUS ?? "-") + "\n" +
+                    "Task Type: " + (job.TASK_TYPE ?? "-") + "\n" +
+                    "Payload: " + JSON.stringify(job.PAYLOAD ?? "-") + "\n" +
+                    "Result: " + JSON.stringify(job.RESULT ?? "-") + "\n" +
+                    "Created At: " + (job.CREATED_AT ?? "-") + "\n" +
+                    "Started At: " + (job.STARTED_AT ?? "-")
+                );
+
+            } catch (error) {
+
+                console.error(error);
+                alert("Details Error: " + error.message);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // VIEW EXECUTION HISTORY
+        // --------------------------------------------------
+
+        async function viewExecutionHistory(jobId) {
+
+            try {
+
+                const data = await fetchJSON(
+                    `/jobs/${jobId}/history`
+                );
+
+                const history = data.execution_history ?? [];
+
+                if (history.length === 0) {
+
+                    alert("No execution history found for Job " + jobId);
+                    return;
+                }
+
+                let historyMessage =
+                    "EXECUTION HISTORY - JOB " + jobId + "\n\n" +
+                    "Total Attempts: " + data.total_attempts + "\n\n";
+
+                history.forEach(execution => {
+
+                    historyMessage +=
+                        "ATTEMPT " + execution.ATTEMPT_NUMBER + "\n" +
+                        "-------------------------\n" +
+                        "Execution ID: " + execution.EXECUTION_ID + "\n" +
+                        "Worker ID: " + execution.WORKER_ID + "\n" +
+                        "Status: " + execution.STATUS + "\n" +
+                        "Started At: " + execution.STARTED_AT + "\n" +
+                        "Completed At: " + execution.COMPLETED_AT + "\n" +
+                        "Execution Time: " +
+                        execution.EXECUTION_TIME_MS + " ms\n" +
+                        "Error: " +
+                        (execution.ERROR_MESSAGE ?? "None") +
+                        "\n\n";
+                });
+
+                alert(historyMessage);
+
+            } catch (error) {
+
+                console.error(error);
+                alert("History Error: " + error.message);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // MANUAL RETRY
+        // --------------------------------------------------
+
+        async function retryJob(jobId) {
+
+            const confirmed = confirm(
+                "Are you sure you want to retry Job " + jobId + "?"
+            );
+
+            if (!confirmed) return;
+
+            try {
+
+                const response = await fetch(`/jobs/${jobId}/retry`, {
+                    method: "POST"
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.detail ?? "Retry request failed"
+                    );
+                }
+
+                alert(data.message ?? "Job retry request successful");
+
+                await loadDashboard();
+
+            } catch (error) {
+
+                console.error(error);
+                alert("Retry Error: " + error.message);
+            }
+        }
+
+
+        // --------------------------------------------------
+        // DRAW BAR CHART
+        // --------------------------------------------------
+
+        function drawBarChart(canvasId, labels, values) {
+
+            const canvas = document.getElementById(canvasId);
+
+            if (!canvas) return;
+
+            const context = canvas.getContext("2d");
+
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+
+            if (!width || !height) return;
+
+            const ratio = window.devicePixelRatio || 1;
+
+            canvas.width = width * ratio;
+            canvas.height = height * ratio;
+
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+            context.clearRect(0, 0, width, height);
+
+            const left = 45;
+            const bottom = height - 45;
+            const chartHeight = height - 75;
+            const chartWidth = width - 75;
+
+            const maxValue = Math.max(...values, 1);
+            const slotWidth = chartWidth / Math.max(labels.length, 1);
+
+            const barWidth = Math.min(65, slotWidth * 0.55);
+
+            context.font = "12px Arial";
+            context.textAlign = "center";
+            context.fillStyle = "#cbd5e1";
+            context.strokeStyle = "#64748b";
+
+            // AXES
+
+            context.beginPath();
+            context.moveTo(left, 15);
+            context.lineTo(left, bottom);
+            context.lineTo(width - 20, bottom);
+            context.stroke();
+
+            labels.forEach((label, index) => {
+
+                const barHeight =
+                    (values[index] / maxValue) * chartHeight;
+
+                const x = left + slotWidth * index +
+                    (slotWidth - barWidth) / 2;
+
+                const y = bottom - barHeight;
+
+                context.fillStyle = "#3b82f6";
+
+                context.fillRect(
+                    x,
+                    y,
+                    barWidth,
+                    barHeight
+                );
+
+                context.fillStyle = "#ffffff";
+
+                context.fillText(
+                    String(values[index]),
+                    x + barWidth / 2,
+                    Math.max(12, y - 7)
+                );
+
+                context.fillStyle = "#cbd5e1";
+
+                context.fillText(
+                    label,
+                    x + barWidth / 2,
+                    bottom + 20
+                );
+            });
+        }
+
+
+        // --------------------------------------------------
+        // INITIAL LOAD
+        // --------------------------------------------------
+
+        loadDashboard();
+
+
+        // --------------------------------------------------
+        // AUTOMATIC REFRESH EVERY 10 SECONDS
+        // --------------------------------------------------
+
+        setInterval(loadDashboard, 10000);
+
+
+        // --------------------------------------------------
+        // REDRAW CHARTS ON RESIZE
+        // --------------------------------------------------
+
+        window.addEventListener("resize", () => {
+
+            drawBarChart(
+                "jobChart",
+                ["Pending", "Running", "Completed", "Failed"],
+                [
+                    Number(document.getElementById("pending").textContent) || 0,
+                    Number(document.getElementById("running").textContent) || 0,
+                    Number(document.getElementById("completed").textContent) || 0,
+                    Number(document.getElementById("failed").textContent) || 0
+                ]
+            );
+
+            drawBarChart(
+                "executionChart",
+                ["Successful", "Failed"],
+                [
+                    Number(document.getElementById("successfulExecutions").textContent) || 0,
+                    Number(document.getElementById("failedExecutions").textContent) || 0
+                ]
+            );
+
+            // DAILY TREND CHART IS REDRAWN BY THE NEXT DASHBOARD REFRESH
+        });
+
+    </script>
+
+</body>
+</html>

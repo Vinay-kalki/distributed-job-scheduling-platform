@@ -1,6 +1,7 @@
 
 import uuid
 from app.database import get_connection
+MAX_JOBS_PER_WORKER = 2
 
 
 # Generate a unique ID for each worker process
@@ -187,3 +188,108 @@ def start_health_monitor():
 
     return stop_event
 
+def get_worker_workload():
+
+    connection = get_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT
+                w.WORKER_ID,
+                w.STATUS AS WORKER_STATUS,
+
+                COUNT(
+                    CASE WHEN h.STATUS = 'RUNNING'
+                    THEN 1 END
+                ) AS ACTIVE_JOBS,
+
+                COUNT(
+                    CASE WHEN h.STATUS = 'COMPLETED'
+                    THEN 1 END
+                ) AS COMPLETED_JOBS,
+
+                COUNT(
+                    CASE WHEN h.STATUS = 'FAILED'
+                    THEN 1 END
+                ) AS FAILED_JOBS
+
+            FROM workers w
+
+            LEFT JOIN job_execution_history h
+                ON w.WORKER_ID = h.WORKER_ID
+
+            GROUP BY
+                w.WORKER_ID,
+                w.STATUS
+
+            ORDER BY ACTIVE_JOBS ASC
+        """)
+
+        workers = cursor.fetchall()
+
+        return {
+            "total_workers": len(workers),
+            "workers": workers
+        }
+
+    finally:
+        cursor.close()
+        connection.close()
+def get_least_loaded_worker():
+
+    connection = get_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT
+                w.WORKER_ID,
+                w.STATUS,
+                COUNT(
+                    CASE
+                        WHEN h.STATUS = 'RUNNING' THEN 1
+                    END
+                ) AS ACTIVE_JOBS
+
+            FROM workers w
+
+            LEFT JOIN job_execution_history h
+                ON w.WORKER_ID = h.WORKER_ID
+
+            WHERE w.STATUS = 'ACTIVE'
+
+            GROUP BY w.WORKER_ID, w.STATUS
+
+            HAVING ACTIVE_JOBS < %s
+
+            ORDER BY ACTIVE_JOBS ASC, w.WORKER_ID ASC
+
+            LIMIT 1
+        """, (MAX_JOBS_PER_WORKER,))
+
+        return cursor.fetchone()
+
+    finally:
+        cursor.close()
+        connection.close()
+def mark_worker_offline(worker_id):
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            UPDATE workers
+            SET STATUS = 'OFFLINE',
+                LAST_HEARTBEAT = NOW()
+            WHERE WORKER_ID = %s
+        """, (worker_id,))
+
+        connection.commit()
+
+        print(f"Worker {worker_id} marked OFFLINE")
+
+    finally:
+        cursor.close()
+        connection.close()

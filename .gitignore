@@ -1,15 +1,16 @@
-# Python virtual environment
-.venv/
-
-# Python cache files
 __pycache__/
-*.pyc
-
-# Environment variables and secrets
+*.py[cod]
+.venv/
+venv/
 .env
-
-# Test cache
-.pytest_cache/
-
-# VS Code local settings
+.env.*
 .vscode/
+.idea/
+*.log
+*.tmp
+*.bak
+backup*/
+dashboard_day11_backup.htm
+app/test_workload.py
+test_workload.py
+dashboard_day11_backup.htm

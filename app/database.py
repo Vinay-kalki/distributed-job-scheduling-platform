@@ -1,3 +1,4 @@
+
 import os
 from pathlib import Path
 
@@ -17,9 +18,22 @@ def get_connection():
     password = os.getenv("DB_PASSWORD")
     database = os.getenv("DB_NAME")
 
-    print("Connecting to host:", host)
-    print("Connecting as user:", username)
-    print("Password provided:", bool(password))
+    required_settings = {
+        "DB_HOST": host,
+        "DB_USER": username,
+        "DB_PASSWORD": password,
+        "DB_NAME": database
+    }
+
+    missing = [
+        key for key, value in required_settings.items()
+        if not value
+    ]
+
+    if missing:
+        raise ValueError(
+            f"Missing database configuration: {', '.join(missing)}"
+        )
 
     connection = mysql.connector.connect(
         host=host,
@@ -27,6 +41,7 @@ def get_connection():
         user=username,
         password=password,
         database=database,
+        connection_timeout=10,
         use_pure=True
     )
 
